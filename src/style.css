@@ -1,0 +1,84 @@
+/* Tailwind v4 — theme + utilities only (preflight skipped so it doesn't reset
+   PrimeVue components). Layer order keeps PrimeVue above Tailwind base and
+   utilities on top. */
+@layer theme, base, primevue, components, utilities;
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' layer(utilities);
+
+/* Palette exposed to Tailwind utilities (bg-surface, text-muted, …).
+   These reference the runtime CSS vars so utilities react to theme changes live. */
+@theme {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface2: var(--surface-2);
+  --color-border: var(--border);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-pos: var(--green);
+  --color-neg: var(--red);
+  --color-accent: var(--accent);
+}
+
+/* Dark palette (default) */
+html.dark {
+  --bg: #0a0b0d;
+  --surface: #131517;
+  --surface-2: #16191c;
+  --border: rgba(255, 255, 255, 0.07);
+  --border-strong: rgba(255, 255, 255, 0.12);
+  --text: #f3f5f6;
+  --muted: #8b9398;
+  --faint: #5b6166;
+  --green: #34d27f;
+  --red: #f06363;
+  --accent: #6ea8fe;
+}
+
+/* Light palette */
+html:not(.dark) {
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --surface-2: #f0f2f4;
+  --border: rgba(0, 0, 0, 0.08);
+  --border-strong: rgba(0, 0, 0, 0.14);
+  --text: #0e1116;
+  --muted: #5b636b;
+  --faint: #9aa1a8;
+  --green: #10996a;
+  --red: #d64545;
+  --accent: #2f6fed;
+}
+
+* { box-sizing: border-box; }
+
+html, body, #app {
+  margin: 0;
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: 'tnum' 1, 'cv01' 1;
+}
+
+/* App tabs — PrimeVue-targeting overrides that can't be template utilities */
+.apps-tabs .p-tablist { background: transparent; }
+.apps-tabs .p-tab {
+  background: transparent; color: var(--muted);
+  display: flex; align-items: center; gap: 7px;
+  font-weight: 550; padding: 12px 16px;
+}
+.apps-tabs .p-tab-active { color: var(--text); }
+.apps-tabs .p-tabpanels { background: transparent; padding: 18px 0 0; }
+.tab-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.tab-amt { color: var(--faint); font-size: 0.8rem; font-weight: 500; }
+.apps-tabs .p-tab-active .tab-amt { color: var(--muted); }
+
+.mono { font-variant-numeric: tabular-nums; }
+
+/* PrimeVue input tweaks */
+.p-inputtext {
+  background: var(--surface) !important;
+  border-color: var(--border) !important;
+}
