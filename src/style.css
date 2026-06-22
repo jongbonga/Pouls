@@ -77,6 +77,17 @@ html, body, #app {
 
 .mono { font-variant-numeric: tabular-nums; }
 
+/* Hide-balance mode — blur monetary amounts and wallet addresses.
+   Toggled via the `hide-balance` class on <html> (see useHideBalance). */
+html.hide-balance .balance {
+  filter: blur(16px);
+  -webkit-filter: blur(16px);
+  user-select: none;
+  -webkit-user-select: none;
+  pointer-events: none;
+  transition: filter 0.18s ease;
+}
+
 /* PrimeVue input tweaks */
 .p-inputtext {
   background: var(--surface) !important;

@@ -72,12 +72,12 @@ const legend = computed(() =>
         <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center px-3">
           <template v-if="hovered !== null && legend[hovered]">
             <span class="text-text text-[0.8rem] font-[650] leading-tight truncate max-w-full">{{ legend[hovered].label }}</span>
-            <span class="text-muted text-xs tabular-nums mt-0.5">{{ usdCompact(legend[hovered].value) }}</span>
+            <span class="text-muted text-xs tabular-nums mt-0.5 balance">{{ usdCompact(legend[hovered].value) }}</span>
             <span class="text-faint text-[0.68rem] tabular-nums">{{ legend[hovered].pct }}%</span>
           </template>
           <template v-else>
             <span class="text-faint text-[0.58rem] font-semibold tracking-[0.14em]">TOTAL</span>
-            <span class="text-text text-[1.05rem] font-bold tabular-nums leading-tight mt-0.5">{{ usdCompact(total) }}</span>
+            <span class="text-text text-[1.05rem] font-bold tabular-nums leading-tight mt-0.5 balance">{{ usdCompact(total) }}</span>
           </template>
         </div>
       </div>

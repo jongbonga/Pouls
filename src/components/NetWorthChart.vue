@@ -203,7 +203,7 @@ onBeforeUnmount(() => { ro?.disconnect(); chart?.remove() })
   <div class="w-full flex flex-col h-full">
     <div class="flex justify-between items-center mb-1.5">
       <span class="text-faint text-[0.68rem] tabular-nums">
-        avg <span class="text-muted">{{ usdCompact(avg) }}</span>
+        avg <span class="text-muted balance">{{ usdCompact(avg) }}</span>
       </span>
       <div class="inline-flex gap-0.5 bg-surface2 rounded-lg p-0.5">
         <button v-for="r in RANGES" :key="r.key"
@@ -231,15 +231,15 @@ onBeforeUnmount(() => { ro?.disconnect(); chart?.remove() })
       <div v-if="tooltip" class="absolute -translate-x-1/2 z-20 bg-surface2 border border-border rounded-lg px-3 py-2 shadow-xl pointer-events-none min-w-37.5"
            :style="{ left: tooltip.x + 'px', top: '2px' }">
         <div v-if="tooltip.value != null">
-          <span class="text-text text-[0.82rem] font-semibold tabular-nums">{{ usd(tooltip.value) }}</span>
+          <span class="text-text text-[0.82rem] font-semibold tabular-nums balance">{{ usd(tooltip.value) }}</span>
         </div>
         <div class="text-faint text-[0.66rem]" :class="{ 'mb-1': tooltip.events }">{{ new Date(tooltip.time).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) }}</div>
         <template v-if="tooltip.events">
           <div v-for="(m, i) in tooltip.events" :key="i" class="pt-1 border-t border-border first:border-t-0">
             <div class="text-text text-[0.74rem] font-medium leading-tight">{{ m.name }}</div>
             <div class="text-[0.72rem]">
-              <span class="text-pos tabular-nums">+{{ usd(m.usd) }}</span>
-              <span v-if="m.amount" class="text-muted tabular-nums"> · {{ token(m.amount) }} {{ m.token }}</span>
+              <span class="text-pos tabular-nums balance">+{{ usd(m.usd) }}</span>
+              <span v-if="m.amount" class="text-muted tabular-nums balance"> · {{ token(m.amount) }} {{ m.token }}</span>
             </div>
             <div class="text-faint text-[0.64rem]">
               <span v-if="m.chain">{{ m.chain }}</span><span v-if="m.platform"> · {{ m.platform }}</span><span v-if="m.assets && m.assets.length"> · {{ m.assets.join('/') }}</span>

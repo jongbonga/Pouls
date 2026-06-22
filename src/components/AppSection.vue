@@ -50,7 +50,7 @@ const panelPt = computed(() => ({
         <div class="text-muted text-[0.78rem] mt-px">{{ app.scope }}</div>
       </div>
       <div class="text-right">
-        <div class="font-[650] text-[0.98rem] tabular-nums">{{ usd(app.total) }}</div>
+        <div class="font-[650] text-[0.98rem] tabular-nums balance">{{ usd(app.total) }}</div>
         <div class="text-[0.76rem] mt-px tabular-nums flex items-center justify-end gap-2">
           <span class="text-muted flex items-center gap-1"><i class="pi pi-chart-pie text-[0.6rem]" />{{ (app.share * 100).toFixed(1) }}%</span>
           <span v-if="app.pnlPct != null" class="flex items-center gap-1" :class="app.pnlPct >= 0 ? 'text-pos' : 'text-neg'"><i class="pi pi-chart-line text-[0.6rem]" />{{ signedPct(app.pnlPct) }}</span>
@@ -85,21 +85,21 @@ const panelPt = computed(() => ({
           <div v-if="app.hasCostBasis" class="text-[0.74rem] mt-0.75 flex items-center gap-1" :class="r.yieldUsd ? 'text-[#e0b15a]' : 'text-faint'">
             <span class="text-[0.74rem] leading-none">🌳</span>
             <template v-if="r.yieldUsd != null && Math.abs(r.yieldUsd) >= 0.01">
-              {{ signed(r.yieldUsd) }}<span v-if="r.yieldToken && !isStable(r.yieldSymbol)"> ({{ tokenAmt(r.yieldToken, r.tokenPrice) }} {{ r.yieldSymbol }})</span>
+              <span class="balance">{{ signed(r.yieldUsd) }}<span v-if="r.yieldToken && !isStable(r.yieldSymbol)"> ({{ tokenAmt(r.yieldToken, r.tokenPrice) }} {{ r.yieldSymbol }})</span></span>
             </template>
             <template v-else>—</template>
           </div>
           <!-- LP pair amounts (last line) -->
-          <div v-if="r.pair && r.pair.length" class="text-faint text-[0.72rem] mt-0.75 tabular-nums flex flex-wrap gap-x-2">
+          <div v-if="r.pair && r.pair.length" class="text-faint text-[0.72rem] mt-0.75 tabular-nums flex flex-wrap gap-x-2 balance">
             <span v-for="(t, j) in r.pair" :key="j">{{ token(t.amount) }} {{ t.symbol }}</span>
           </div>
         </div>
 
         <div class="text-right flex-none whitespace-nowrap">
-          <div class="text-[0.9rem] font-[550] tabular-nums">{{ usd(r.value) }}</div>
+          <div class="text-[0.9rem] font-[550] tabular-nums balance">{{ usd(r.value) }}</div>
 
           <template v-if="app.hasCostBasis">
-            <div class="text-[0.78rem] mt-0.5 tabular-nums" :class="r.pnl == null ? 'text-faint' : r.pnl >= 0 ? 'text-pos' : 'text-neg'">
+            <div class="text-[0.78rem] mt-0.5 tabular-nums balance" :class="r.pnl == null ? 'text-faint' : r.pnl >= 0 ? 'text-pos' : 'text-neg'">
               <template v-if="r.pnl != null">
                 {{ signed(r.pnl) }} <span v-if="r.invested" class="text-faint">({{ (r.pnl / r.invested * 100).toFixed(1) }}%)</span>
               </template>
@@ -107,14 +107,14 @@ const panelPt = computed(() => ({
             </div>
             <div class="text-[0.72rem] mt-px tabular-nums flex items-center justify-end gap-1" :class="r.invested != null ? 'text-[#7aa0d8]' : 'text-faint'">
               <span class="text-[0.7rem] leading-none">💰</span>
-              <span v-if="r.invested != null" class="font-bold">{{ usd(r.invested) }}</span><span v-else>—</span><span v-if="r.investedToken && !isStable(r.investedSymbol)" class="opacity-80">({{ tokenAmt(r.investedToken, r.tokenPrice) }} {{ r.investedSymbol }})</span>
+              <span v-if="r.invested != null" class="font-bold balance">{{ usd(r.invested) }}</span><span v-else>—</span><span v-if="r.investedToken && !isStable(r.investedSymbol)" class="opacity-80 balance">({{ tokenAmt(r.investedToken, r.tokenPrice) }} {{ r.investedSymbol }})</span>
             </div>
           </template>
           <template v-else>
-            <div v-if="r.rangePnl != null" class="text-[0.78rem] mt-0.5 tabular-nums" :class="r.rangePnl >= 0 ? 'text-pos' : 'text-neg'">
+            <div v-if="r.rangePnl != null" class="text-[0.78rem] mt-0.5 tabular-nums balance" :class="r.rangePnl >= 0 ? 'text-pos' : 'text-neg'">
               {{ signed(r.rangePnl) }} <span class="text-faint">({{ (r.rangePct * 100).toFixed(1) }}%)</span>
             </div>
-            <div v-if="r.amount" class="text-muted text-[0.74rem] mt-px tabular-nums">{{ tokenAmt(r.amount, r.value / r.amount) }} {{ r.amountSymbol }}</div>
+            <div v-if="r.amount" class="text-muted text-[0.74rem] mt-px tabular-nums balance">{{ tokenAmt(r.amount, r.value / r.amount) }} {{ r.amountSymbol }}</div>
           </template>
         </div>
       </component>

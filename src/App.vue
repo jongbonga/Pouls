@@ -18,6 +18,7 @@ import PortfolioBar from './components/PortfolioBar.vue'
 import NetWorthChart from './components/NetWorthChart.vue'
 import AllocationDonut from './components/AllocationDonut.vue'
 import ThemeToggle from './components/ThemeToggle.vue'
+import HideBalanceToggle from './components/HideBalanceToggle.vue'
 import CurrencySelect from './components/CurrencySelect.vue'
 
 import { usePortfolioStore } from './stores/portfolio.js'
@@ -820,6 +821,7 @@ function analyticsOf(app) {
         <Button icon="pi pi-bell" text rounded aria-label="Alerts" @click="(e) => alertsRef.toggle(e)" />
         <span v-if="errors.length" class="absolute top-0.5 right-0.5 min-w-3.75 h-3.75 px-1 rounded-full bg-neg text-white text-[0.6rem] font-bold grid place-items-center pointer-events-none">{{ errors.length }}</span>
       </span>
+      <HideBalanceToggle />
       <ThemeToggle />
       <Button v-if="wallets.length" icon="pi pi-refresh" text rounded :loading="loading" aria-label="Refresh" @click="load" />
     </div>
@@ -839,11 +841,11 @@ function analyticsOf(app) {
     <div class="grid grid-cols-[1.5fr_1fr] max-[980px]:grid-cols-1 gap-4 mb-5.5">
       <section class="bg-surface border border-border rounded-2xl overflow-hidden px-4 sm:px-6 py-5 sm:py-5.5 flex flex-col">
         <div class="text-muted text-[0.82rem] mb-1.5">{{ heroLabel }}</div>
-        <div class="text-[2rem] sm:text-[2.9rem] font-bold tracking-[-0.03em] leading-none tabular-nums break-all">
+        <div class="text-[2rem] sm:text-[2.9rem] font-bold tracking-[-0.03em] leading-none tabular-nums break-all balance">
           {{ heroParts.dollars }}<span v-if="heroParts.cents" class="text-faint">.{{ heroParts.cents }}</span>
         </div>
         <div class="text-muted text-[0.84rem] mt-2.5 flex flex-wrap gap-2 items-baseline">
-          <span v-if="heroChange" class="tabular-nums" :class="heroChange.delta >= 0 ? 'text-pos' : 'text-neg'">
+          <span v-if="heroChange" class="tabular-nums balance" :class="heroChange.delta >= 0 ? 'text-pos' : 'text-neg'">
             {{ heroChange.delta >= 0 ? '▲' : '▼' }} {{ usd(Math.abs(heroChange.delta)) }}
             ({{ (heroChange.pct * 100).toFixed(2) }}%)
           </span>
@@ -876,7 +878,7 @@ function analyticsOf(app) {
         <Tab value="__all">All</Tab>
         <Tab v-for="app in visibleApps" :key="app.key" :value="app.key">
           <span class="tab-dot" :style="{ background: app.color }" /> {{ app.name }}
-          <span class="tab-amt mono">{{ usd(app.total) }}</span>
+          <span class="tab-amt mono balance">{{ usd(app.total) }}</span>
         </Tab>
       </TabList>
       <TabPanels>
@@ -890,15 +892,15 @@ function analyticsOf(app) {
         <TabPanel v-for="app in visibleApps" :key="app.key" :value="app.key">
           <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-4">
             <div v-for="stat in [
-                   { label: 'Value', val: usd(analyticsOf(app).value) },
-                   { label: 'Invested', val: analyticsOf(app).invested != null ? usd(analyticsOf(app).invested) : '—' },
-                   { label: 'PnL', val: analyticsOf(app).pnl != null ? usd(analyticsOf(app).pnl) : '—', cls: analyticsOf(app).pnl == null ? '' : analyticsOf(app).pnl >= 0 ? 'text-pos' : 'text-neg' },
-                   { label: 'Earned', val: analyticsOf(app).earned != null ? usd(analyticsOf(app).earned) : '—', cls: analyticsOf(app).earned ? 'text-pos' : '' },
+                   { label: 'Value', val: usd(analyticsOf(app).value), bal: true },
+                   { label: 'Invested', val: analyticsOf(app).invested != null ? usd(analyticsOf(app).invested) : '—', bal: true },
+                   { label: 'PnL', val: analyticsOf(app).pnl != null ? usd(analyticsOf(app).pnl) : '—', cls: analyticsOf(app).pnl == null ? '' : analyticsOf(app).pnl >= 0 ? 'text-pos' : 'text-neg', bal: true },
+                   { label: 'Earned', val: analyticsOf(app).earned != null ? usd(analyticsOf(app).earned) : '—', cls: analyticsOf(app).earned ? 'text-pos' : '', bal: true },
                    { label: 'Avg APY', val: analyticsOf(app).avgApy != null ? (analyticsOf(app).avgApy * 100).toFixed(2) + '%' : '—', cls: analyticsOf(app).avgApy ? 'text-pos' : '' },
                    { label: 'Positions', val: String(analyticsOf(app).count) },
                  ]" :key="stat.label" class="bg-surface border border-border rounded-xl p-3.5">
               <div class="text-faint text-[0.68rem] uppercase tracking-wider">{{ stat.label }}</div>
-              <div class="font-semibold tabular-nums mt-1 text-[0.95rem]" :class="stat.cls || 'text-text'">{{ stat.val }}</div>
+              <div class="font-semibold tabular-nums mt-1 text-[0.95rem]" :class="[stat.cls || 'text-text', stat.bal && 'balance']">{{ stat.val }}</div>
             </div>
           </div>
           <AppSection :app="app" />
@@ -1008,18 +1010,18 @@ function analyticsOf(app) {
       <!-- Summary stat cards -->
       <div class="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-3 mb-4">
         <div v-for="stat in [
-               { label: 'Net worth', val: usd(perfSummary.value), cls: 'text-text' },
-               { label: 'Invested', val: perfSummary.invested != null ? usd(perfSummary.invested) : '—', cls: 'text-text' },
-               { label: 'Total PnL', val: (perfSummary.pnl >= 0 ? '+' : '') + usd(perfSummary.pnl), sub: perfSummary.pct != null ? ((perfSummary.pct >= 0 ? '+' : '') + (perfSummary.pct * 100).toFixed(2) + '%') : null, cls: perfSummary.pnl >= 0 ? 'text-pos' : 'text-neg' },
-               { label: 'Yield earned', val: perfSummary.earned != null ? usd(perfSummary.earned) : '—', cls: perfSummary.earned ? 'text-pos' : 'text-text' },
+               { label: 'Net worth', val: usd(perfSummary.value), cls: 'text-text', bal: true },
+               { label: 'Invested', val: perfSummary.invested != null ? usd(perfSummary.invested) : '—', cls: 'text-text', bal: true },
+               { label: 'Total PnL', val: (perfSummary.pnl >= 0 ? '+' : '') + usd(perfSummary.pnl), sub: perfSummary.pct != null ? ((perfSummary.pct >= 0 ? '+' : '') + (perfSummary.pct * 100).toFixed(2) + '%') : null, cls: perfSummary.pnl >= 0 ? 'text-pos' : 'text-neg', bal: true },
+               { label: 'Yield earned', val: perfSummary.earned != null ? usd(perfSummary.earned) : '—', cls: perfSummary.earned ? 'text-pos' : 'text-text', bal: true },
                { label: 'Avg APY', val: perfSummary.avgApy != null ? (perfSummary.avgApy * 100).toFixed(2) + '%' : '—', cls: perfSummary.avgApy ? 'text-pos' : 'text-text' },
                { label: 'Positions', val: String(perfSummary.positions), cls: 'text-text' },
                { label: 'Win rate', val: perfSummary.winRate != null ? (perfSummary.winRate * 100).toFixed(0) + '%' : '—', sub: perfSummary.winCount + ' / ' + perfSummary.lossCount + ' W/L', cls: 'text-text' },
-               { label: 'Best / Worst', val: perfSummary.best ? ((perfSummary.best.pnl >= 0 ? '+' : '') + usd(perfSummary.best.pnl)) : '—', sub: perfSummary.worst ? (usd(perfSummary.worst.pnl)) : null, cls: 'text-pos', subCls: 'text-neg' },
+               { label: 'Best / Worst', val: perfSummary.best ? ((perfSummary.best.pnl >= 0 ? '+' : '') + usd(perfSummary.best.pnl)) : '—', sub: perfSummary.worst ? (usd(perfSummary.worst.pnl)) : null, cls: 'text-pos', subCls: 'text-neg', bal: true },
              ]" :key="stat.label" class="bg-surface border border-border rounded-xl p-3.5">
           <div class="text-faint text-[0.68rem] uppercase tracking-wider">{{ stat.label }}</div>
-          <div class="font-semibold tabular-nums mt-1 text-[1.05rem]" :class="stat.cls">{{ stat.val }}</div>
-          <div v-if="stat.sub" class="text-[0.72rem] tabular-nums mt-0.5" :class="stat.subCls || stat.cls">{{ stat.sub }}</div>
+          <div class="font-semibold tabular-nums mt-1 text-[1.05rem]" :class="[stat.cls, stat.bal && 'balance']">{{ stat.val }}</div>
+          <div v-if="stat.sub" class="text-[0.72rem] tabular-nums mt-0.5" :class="[stat.subCls || stat.cls, stat.bal && 'balance']">{{ stat.sub }}</div>
         </div>
       </div>
 
@@ -1064,7 +1066,7 @@ function analyticsOf(app) {
           <div class="text-[0.8rem] font-semibold text-muted uppercase tracking-[0.04em]">🧩 Exposure</div>
           <div class="text-[0.8rem] tabular-nums text-faint">
             <span class="text-text font-semibold">{{ (assetExposure.stableShare * 100).toFixed(0) }}%</span> stablecoins
-            <span class="text-faint">· {{ usd(assetExposure.stableVal) }} dry powder</span>
+            <span class="text-faint">· <span class="balance">{{ usd(assetExposure.stableVal) }}</span> dry powder</span>
           </div>
         </div>
         <div class="flex h-2.5 rounded-full overflow-hidden mb-4 bg-surface2">
@@ -1078,7 +1080,7 @@ function analyticsOf(app) {
               <div v-for="r in assetExposure.top" :key="r.symbol" class="flex items-center justify-between gap-3 py-1.5 border-t border-border first:border-t-0">
                 <span class="text-[0.86rem] text-text truncate">{{ r.symbol }}<span v-if="r.stable" class="text-[0.68rem] text-pos ml-1.5">stable</span></span>
                 <div class="text-right tabular-nums shrink-0">
-                  <span class="text-[0.86rem] text-text">{{ usd(r.value) }}</span>
+                  <span class="text-[0.86rem] text-text balance">{{ usd(r.value) }}</span>
                   <span class="text-[0.72rem] text-faint ml-2">{{ (r.share * 100).toFixed(1) }}%</span>
                 </div>
               </div>
@@ -1090,7 +1092,7 @@ function analyticsOf(app) {
               <div v-for="c in chainExposure" :key="c.chain" class="flex items-center justify-between gap-3 py-1.5 border-t border-border first:border-t-0">
                 <span class="text-[0.86rem] text-text truncate">{{ c.chain }}</span>
                 <div class="text-right tabular-nums shrink-0">
-                  <span class="text-[0.86rem] text-text">{{ usd(c.value) }}</span>
+                  <span class="text-[0.86rem] text-text balance">{{ usd(c.value) }}</span>
                   <span class="text-[0.72rem] text-faint ml-2">{{ (c.share * 100).toFixed(1) }}%</span>
                 </div>
               </div>
@@ -1104,20 +1106,20 @@ function analyticsOf(app) {
         <div class="flex items-baseline justify-between gap-3 mb-3 flex-wrap">
           <div class="text-[0.8rem] font-semibold text-muted uppercase tracking-[0.04em]">💰 Projected yield income</div>
           <div v-if="yieldProjection.yearsToRecoup != null" class="text-[0.8rem] tabular-nums text-faint">
-            Recoups the <span class="text-neg font-semibold">{{ usd(yieldProjection.gap) }}</span> loss in
+            Recoups the <span class="text-neg font-semibold balance">{{ usd(yieldProjection.gap) }}</span> loss in
             <span class="text-text font-semibold">~{{ yieldProjection.yearsToRecoup.toFixed(1) }} yrs</span>
             <span class="text-faint"> · {{ (yieldProjection.coversPerYear * 100).toFixed(0) }}%/yr</span>
           </div>
         </div>
         <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
           <div v-for="stat in [
-                 { label: 'Annual', val: usd(yieldProjection.annual) },
-                 { label: 'Monthly', val: usd(yieldProjection.monthly) },
-                 { label: 'Daily', val: usd(yieldProjection.daily) },
+                 { label: 'Annual', val: usd(yieldProjection.annual), bal: true },
+                 { label: 'Monthly', val: usd(yieldProjection.monthly), bal: true },
+                 { label: 'Daily', val: usd(yieldProjection.daily), bal: true },
                  { label: 'Yield on net worth', val: yieldProjection.onNetWorth != null ? (yieldProjection.onNetWorth * 100).toFixed(2) + '%' : '—' },
                ]" :key="stat.label" class="bg-surface2 rounded-xl p-3">
             <div class="text-faint text-[0.66rem] uppercase tracking-wider">{{ stat.label }}</div>
-            <div class="font-semibold tabular-nums mt-1 text-[1rem] text-pos">{{ stat.val }}</div>
+            <div class="font-semibold tabular-nums mt-1 text-[1rem] text-pos" :class="stat.bal && 'balance'">{{ stat.val }}</div>
           </div>
         </div>
         <div class="text-[0.72rem] font-semibold text-faint mb-2 uppercase tracking-wider">Top earners</div>
@@ -1128,7 +1130,7 @@ function analyticsOf(app) {
               <span class="text-[0.86rem] text-text truncate">{{ r.title }}</span>
               <span class="text-[0.72rem] text-pos shrink-0">{{ (r.apy * 100).toFixed(1) }}%</span>
             </div>
-            <span class="text-[0.86rem] text-pos tabular-nums shrink-0">{{ usd(r.income) }}/yr</span>
+            <span class="text-[0.86rem] text-pos tabular-nums shrink-0"><span class="balance">{{ usd(r.income) }}</span>/yr</span>
           </div>
         </div>
       </section>
@@ -1143,7 +1145,7 @@ function analyticsOf(app) {
               <span class="text-[0.86rem] text-text truncate">{{ a.name }}</span>
             </div>
             <div class="text-right tabular-nums shrink-0">
-              <span class="text-[0.86rem]" :class="a.pnl >= 0 ? 'text-pos' : 'text-neg'">{{ a.pnl >= 0 ? '+' : '' }}{{ usd(a.pnl) }}</span>
+              <span class="text-[0.86rem] balance" :class="a.pnl >= 0 ? 'text-pos' : 'text-neg'">{{ a.pnl >= 0 ? '+' : '' }}{{ usd(a.pnl) }}</span>
               <span v-if="a.pct != null" class="text-[0.72rem] text-faint ml-2">{{ a.pct >= 0 ? '+' : '' }}{{ (a.pct * 100).toFixed(1) }}%</span>
             </div>
           </div>
@@ -1183,7 +1185,7 @@ function analyticsOf(app) {
         <div class="flex items-baseline justify-between gap-3 mb-3 flex-wrap">
           <div class="text-[0.8rem] font-semibold text-muted uppercase tracking-[0.04em]">🩹 Recovery to break even</div>
           <div class="text-[0.8rem] tabular-nums">
-            <span class="text-faint">Need </span><span class="text-neg font-semibold">{{ usd(recovery.totalGap) }}</span>
+            <span class="text-faint">Need </span><span class="text-neg font-semibold balance">{{ usd(recovery.totalGap) }}</span>
             <span v-if="recovery.portfolioGainPct != null" class="text-faint"> · +{{ (recovery.portfolioGainPct * 100).toFixed(1) }}% on net worth</span>
           </div>
         </div>
@@ -1200,7 +1202,7 @@ function analyticsOf(app) {
                 <span class="text-[0.72rem] text-faint shrink-0">{{ r.app }}</span>
               </div>
               <div class="text-right tabular-nums shrink-0">
-                <span class="text-[0.86rem] text-neg">{{ usd(r.gap) }}</span>
+                <span class="text-[0.86rem] text-neg balance">{{ usd(r.gap) }}</span>
                 <span v-if="r.gainPct != null" class="text-[0.78rem] text-pos ml-2">+{{ (r.gainPct * 100).toFixed(1) }}%</span>
               </div>
             </div>
@@ -1222,7 +1224,7 @@ function analyticsOf(app) {
                 </div>
               </div>
               <div class="text-right tabular-nums shrink-0">
-                <div class="text-[0.86rem] text-pos">+{{ usd(w.pnl) }}</div>
+                <div class="text-[0.86rem] text-pos balance">+{{ usd(w.pnl) }}</div>
                 <div v-if="w.pct != null" class="text-[0.72rem] text-faint">+{{ (w.pct * 100).toFixed(1) }}%</div>
               </div>
             </div>
@@ -1241,7 +1243,7 @@ function analyticsOf(app) {
                 </div>
               </div>
               <div class="text-right tabular-nums shrink-0">
-                <div class="text-[0.86rem] text-neg">{{ usd(l.pnl) }}</div>
+                <div class="text-[0.86rem] text-neg balance">{{ usd(l.pnl) }}</div>
                 <div v-if="l.pct != null" class="text-[0.72rem] text-faint">{{ (l.pct * 100).toFixed(1) }}%</div>
               </div>
             </div>

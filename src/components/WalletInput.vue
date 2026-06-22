@@ -46,7 +46,7 @@ function add() {
         <img v-if="typeLogo(w.type)" :src="typeLogo(w.type)" :alt="metaFor(w.type).label" :title="metaFor(w.type).label"
              class="w-4.5 h-4.5 rounded-full object-cover" />
         <span v-else class="w-4.5 h-4.5 rounded-full" :style="{ background: metaFor(w.type).color }" />
-        <span class="tabular-nums">{{ shortAddr(w.address, 4) }}</span>
+        <span class="tabular-nums balance">{{ shortAddr(w.address, 4) }}</span>
         <span class="cursor-pointer text-faint grid place-items-center hover:text-neg" @click="emit('remove', w.address)"><i class="pi pi-times" style="font-size:0.7rem" /></span>
       </span>
     </div>
