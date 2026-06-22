@@ -65,10 +65,10 @@ const data = ref({})
 const PROTO = (s) => `https://icons.llamao.fi/icons/protocols/${s}`
 const CHAIN = (s) => `https://icons.llamao.fi/icons/chains/rsz_${s}.jpg`
 const APP_META = {
-  kamino: { name: 'Kamino', scope: 'Solana · Lending & Vaults', color: '#a78bfa', initials: 'K', logo: PROTO('kamino'), chainLabel: 'Solana', chainColor: '#14f195' },
-  beefy: { name: 'Beefy', color: '#5fb87a', initials: 'B', logo: PROTO('beefy') },
-  eigen: { name: 'EigenLayer', scope: 'Ethereum · Restaking', color: '#8a7cff', initials: 'E', logo: CHAIN('ethereum'), chainLabel: 'Ethereum', chainColor: '#627eea' },
-  yala: { name: 'Yala', scope: 'Ethereum · YU Pool', color: '#3ad07f', initials: 'Y', logo: PROTO('yala'), chainLabel: 'Ethereum', chainColor: '#627eea' },
+  kamino: { name: 'Kamino', scope: 'Solana · Lending & Vaults', color: '#a78bfa', initials: 'K', logo: PROTO('kamino'), chainLabel: 'Solana', chainColor: '#14f195', url: 'https://app.kamino.finance' },
+  beefy: { name: 'Beefy', color: '#5fb87a', initials: 'B', logo: PROTO('beefy'), url: 'https://app.beefy.com' },
+  eigen: { name: 'EigenLayer', scope: 'Ethereum · Restaking', color: '#8a7cff', initials: 'E', logo: CHAIN('ethereum'), chainLabel: 'Ethereum', chainColor: '#627eea', url: 'https://app.eigenlayer.xyz' },
+  yala: { name: 'Yala', scope: 'Ethereum · YU Pool', color: '#3ad07f', initials: 'Y', logo: PROTO('yala'), chainLabel: 'Ethereum', chainColor: '#627eea', url: 'https://app.yala.org' },
   tron: { name: 'Tron Wallet', scope: 'Tron · Holdings', color: '#ff060a', initials: 'T', logo: CHAIN('tron'), chainLabel: 'Tron', chainColor: '#ff060a' },
   cardano: { name: 'Cardano', scope: 'Cardano · ADA', color: '#0d6efd', initials: 'A', logo: CHAIN('cardano'), chainLabel: 'Cardano', chainColor: '#0d6efd' },
   cosmos: { name: 'Cosmos Hub', scope: 'Cosmos · ATOM', color: '#6f7390', initials: 'C', logo: CHAIN('cosmos'), chainLabel: 'Cosmos', chainColor: '#6f7390' },
@@ -215,6 +215,16 @@ function exposuresOf(groups) {
   return exp
 }
 
+// Where clicking a position takes you: the platform (deep-linked for Beefy
+// vaults) for DeFi apps, or the asset's CoinGecko page for plain holdings.
+function linkFor(key, p) {
+  const meta = APP_META[key]
+  if (key === 'beefy') return p.id ? `${meta.url}/vault/${p.id}` : meta.url
+  if (meta.url) return meta.url
+  const id = assetId(p.amountSymbol || p.symbol || p.interestSymbol)
+  return id && id !== 'stable' && id !== 'flat' ? `https://www.coingecko.com/en/coins/${id}` : null
+}
+
 function mapRow(key, p) {
   const meta = APP_META[key]
   if (key === 'kamino') {
@@ -223,18 +233,18 @@ function mapRow(key, p) {
     const tokenPrice = assetAmount ? p.netValue / assetAmount : 0
     return { title: p.name, subtitle: p.label, chainLabel: meta.chainLabel, chainColor: meta.chainColor, icon: initialsOf(p.name), assetSymbol: p.interestSymbol, assetSymbols: p.interestSymbol ? [p.interestSymbol] : [],
       value: p.netValue, apy: p.apy, invested: p.invested, pnl: p.pnl, investedToken, investedSymbol: p.interestSymbol, tokenPrice,
-      yieldUsd: p.interestUsd, yieldToken: p.interestToken, yieldSymbol: p.interestSymbol }
+      yieldUsd: p.interestUsd, yieldToken: p.interestToken, yieldSymbol: p.interestSymbol, link: linkFor(key, p) }
   }
   if (key === 'beefy') {
     return { title: p.name, subtitle: `${p.kind} · ${p.platform}`, chainLabel: p.chain, chainColor: p.chainColor, icon: initialsOf(p.name), assetSymbol: p.assets?.[0], assetSymbols: p.assets || [], pair: p.pair,
-      value: p.usd, apy: p.apy, invested: p.invested, pnl: p.pnl, yieldUsd: p.yieldUsd }
+      value: p.usd, apy: p.apy, invested: p.invested, pnl: p.pnl, yieldUsd: p.yieldUsd, link: linkFor(key, p) }
   }
   // token-style protocols (eigen, tron, cardano, cosmos, polkadot, wallets)
   const subtitle = p.kind || (p.subtitle ? p.subtitle.split('·').pop().trim() : '')
   const sym = p.amountSymbol || p.symbol
   return { title: p.label || p.title || p.symbol, subtitle, chainLabel: p.chainLabel || meta.chainLabel, chainColor: p.chainColor || meta.chainColor,
     icon: initialsOf(sym || p.title), assetSymbol: sym, assetSymbols: sym ? [sym] : [], value: p.value ?? p.usd, amount: p.amount, amountSymbol: sym,
-    invested: p.invested, pnl: p.pnl }
+    invested: p.invested, pnl: p.pnl, link: linkFor(key, p) }
 }
 
 const netWorth = computed(() => Object.values(data.value).reduce((s, r) => s + r.total, 0))
