@@ -20,12 +20,14 @@ const eventBadges = ref([]) // HTML icon badges positioned over the chart
 let chart, series, ro
 
 const RANGES = [
+  { key: '1D', s: 1 * 86400 },
+  { key: '1W', s: 7 * 86400 },
   { key: '1M', s: 30 * 86400 },
   { key: '3M', s: 90 * 86400 },
   { key: '6M', s: 180 * 86400 },
   { key: '1Y', s: 365 * 86400 },
 ]
-const range = ref('1Y')
+const range = ref('1W')
 const DAY = 86400
 
 // One point per DAY (last value wins) — lightweight-charts spaces points
