@@ -153,7 +153,10 @@ function aggregate() {
   beefyHistory.value = bh.sort((a, b) => a.t - b.t)
   const total = Object.values(results).reduce((s, r) => s + r.total, 0)
   if (wallets.value.length) store.recordSnapshot(total, Date.now())
-  ensureAssetPrices(Object.keys(buildExposures(null)).filter((k) => k !== 'stable' && k !== 'flat'))
+  ensureAssetPrices([
+    ...Object.keys(buildExposures(null)).filter((k) => k !== 'stable' && k !== 'flat'),
+    ...BENCHMARKS.map((b) => b.id), // always fetch benchmarks for comparison
+  ])
 }
 
 // Fetch price history only for assets we don't already have (or aren't loading).
@@ -187,9 +190,17 @@ const historySeries = computed(() => {
 // Current USD exposure per priced asset (CoinGecko id / 'stable' / 'flat').
 // scopeKey limits it to one app; null = whole portfolio.
 function buildExposures(scopeKey) {
+  const groups = scopeKey ? (data.value[scopeKey] ? [data.value[scopeKey]] : []) : Object.values(data.value)
+  return exposuresOf(groups)
+}
+// Same as buildExposures but for an explicit set of app keys (used for the
+// view-filtered risk series on the Performance page).
+function buildExposuresForKeys(keys) {
+  return exposuresOf(keys.map((k) => data.value[k]).filter(Boolean))
+}
+function exposuresOf(groups) {
   const exp = {}
   const add = (id, u) => { if (u > 0) exp[id] = (exp[id] || 0) + u }
-  const groups = scopeKey ? (data.value[scopeKey] ? [data.value[scopeKey]] : []) : Object.values(data.value)
   for (const r of groups) {
     for (const p of r.positions) {
       const u = p.netValue ?? p.usd ?? p.value ?? 0
@@ -389,6 +400,126 @@ const perfSummary = computed(() => {
     best: positionPerf.value.length ? positionPerf.value.reduce((a, b) => (b.pnl > a.pnl ? b : a)) : null,
     worst: positionPerf.value.length ? positionPerf.value.reduce((a, b) => (b.pnl < a.pnl ? b : a)) : null,
     byApp,
+  }
+})
+
+// --- Risk & drawdown (#1) --------------------------------------------------
+// Daily net-worth curve for the visible apps, then drawdown / volatility /
+// risk-adjusted return over the selected chart range.
+const riskSeries = computed(() => computeSeries(buildExposuresForKeys(visibleApps.value.map((a) => a.key)), assetPrices.value))
+const riskMetrics = computed(() => {
+  let s = riskSeries.value
+  if (!s || s.length < 2) return null
+  const days = RANGE_DAYS[chartRange.value]
+  if (days && Number.isFinite(days)) {
+    const cutoff = s[s.length - 1].t - days * 86400000
+    const sliced = s.filter((p) => p.t >= cutoff)
+    if (sliced.length >= 2) s = sliced
+  }
+  let peak = s[0].total, maxDD = 0
+  const rets = []
+  for (let i = 0; i < s.length; i++) {
+    const v = s[i].total
+    if (v > peak) peak = v
+    const dd = peak > 0 ? (v - peak) / peak : 0
+    if (dd < maxDD) maxDD = dd
+    if (i > 0 && s[i - 1].total > 0) rets.push(v / s[i - 1].total - 1)
+  }
+  const last = s[s.length - 1].total
+  const allTimePeak = Math.max(...s.map((p) => p.total))
+  const mean = rets.length ? rets.reduce((a, b) => a + b, 0) / rets.length : 0
+  const variance = rets.length > 1 ? rets.reduce((a, b) => a + (b - mean) ** 2, 0) / (rets.length - 1) : 0
+  const annVol = Math.sqrt(variance) * Math.sqrt(365)
+  const annRet = mean * 365
+  return {
+    curDD: allTimePeak > 0 ? (last - allTimePeak) / allTimePeak : 0,
+    peak: allTimePeak,
+    maxDD,
+    annVol,
+    ret: s[0].total > 0 ? last / s[0].total - 1 : null,
+    sharpe: annVol > 0 ? annRet / annVol : null,
+    points: s.length,
+  }
+})
+
+// --- Benchmark vs BTC/ETH (#4) ---------------------------------------------
+// Compare the portfolio's price-driven return over the range against simply
+// holding BTC or ETH — the honest test of whether active allocation paid off.
+const BENCHMARKS = [{ id: 'bitcoin', label: 'BTC' }, { id: 'ethereum', label: 'ETH' }]
+const benchmark = computed(() => {
+  if (!riskMetrics.value || riskMetrics.value.ret == null) return null
+  const days = RANGE_DAYS[chartRange.value] ?? Infinity
+  const port = riskMetrics.value.ret
+  const rows = BENCHMARKS.map((b) => {
+    const s = assetPrices.value[b.id]
+    const ret = s ? priceChangeOver(s, days) : null
+    return { ...b, ret, diff: ret != null ? port - ret : null }
+  }).filter((b) => b.ret != null)
+  return rows.length ? { port, rows } : null
+})
+
+// --- True asset & chain exposure (#2) --------------------------------------
+// Aggregates the SAME token across every app (e.g. SOL in wallet + Kamino +
+// LPs) and splits stablecoin vs. volatile capital (dry powder).
+const assetExposure = computed(() => {
+  const m = new Map() // symbol → value
+  for (const app of visibleApps.value) {
+    for (const p of app.positions) {
+      if (p.pair && p.pair.length) {
+        for (const t of p.pair) if (t.symbol) m.set(t.symbol, (m.get(t.symbol) || 0) + (t.value ?? 0))
+      } else {
+        const syms = p.assetSymbols && p.assetSymbols.length ? p.assetSymbols : [p.amountSymbol || p.assetSymbol || p.title]
+        const share = p.value / syms.length
+        for (const s of syms) if (s) m.set(s, (m.get(s) || 0) + share)
+      }
+    }
+  }
+  const nw = visibleNetWorth.value
+  const rows = [...m.entries()].filter(([, v]) => v > 0)
+    .map(([symbol, value]) => ({ symbol, value, share: nw > 0 ? value / nw : 0, stable: assetId(symbol) === 'stable' }))
+    .sort((a, b) => b.value - a.value)
+  const stableVal = rows.filter((r) => r.stable).reduce((s, r) => s + r.value, 0)
+  return { rows, stableVal, volatileVal: nw - stableVal, stableShare: nw > 0 ? stableVal / nw : 0, top: rows.slice(0, 8) }
+})
+const chainExposure = computed(() => {
+  const m = new Map()
+  for (const app of visibleApps.value) {
+    for (const p of app.positions) {
+      const c = p.chainLabel || 'Other'
+      m.set(c, (m.get(c) || 0) + (p.value || 0))
+    }
+  }
+  const nw = visibleNetWorth.value
+  return [...m.entries()].filter(([, v]) => v > 0)
+    .map(([chain, value]) => ({ chain, value, share: nw > 0 ? value / nw : 0 }))
+    .sort((a, b) => b.value - a.value)
+})
+
+// --- Projected yield income (#3) -------------------------------------------
+// Annualized passive income (Σ value×APY), broken down by position and tied
+// back to the recovery gap (how long yield alone would take to recoup losses).
+const yieldProjection = computed(() => {
+  const rows = []
+  let annual = 0
+  for (const app of visibleApps.value) {
+    for (const p of app.positions) {
+      if (!p.apy || !(p.value > 0)) continue
+      const income = p.value * p.apy
+      annual += income
+      rows.push({ key: `${app.key}:${p.title}`, app: app.name, color: app.color, title: p.title, apy: p.apy, value: p.value, income })
+    }
+  }
+  rows.sort((a, b) => b.income - a.income)
+  const nw = visibleNetWorth.value
+  const gap = recovery.value.totalGap
+  return {
+    annual, monthly: annual / 12, daily: annual / 365,
+    onNetWorth: nw > 0 ? annual / nw : null,
+    yearsToRecoup: gap > 0 && annual > 0 ? gap / annual : null,
+    coversPerYear: gap > 0 && annual > 0 ? annual / gap : null,
+    gap,
+    rows: rows.slice(0, 8),
+    count: rows.length,
   }
 })
 
@@ -658,23 +789,18 @@ function analyticsOf(app) {
 
 <template>
   <Toast />
-  <div class="flex items-stretch">
-    <aside class="sticky top-0 h-screen shrink-0 w-52 max-[700px]:w-14 border-r border-border bg-surface flex flex-col gap-1 px-3 max-[700px]:px-2 py-5">
-      <div class="text-[0.95rem] font-bold tracking-tight px-2 mb-4 max-[700px]:hidden">Pouls</div>
-      <button v-for="n in NAV" :key="n.key"
-              class="flex items-center gap-3 max-[700px]:justify-center rounded-lg px-3 max-[700px]:px-0 py-2.5 text-[0.86rem] font-semibold cursor-pointer border-none text-left"
-              :class="activePage === n.key ? 'bg-[rgba(125,125,125,0.18)] text-text' : 'bg-transparent text-muted'"
-              :title="n.label"
-              @click="activePage = n.key">
-        <i :class="n.icon" class="text-[1rem]" /><span class="max-[700px]:hidden">{{ n.label }}</span>
-      </button>
-    </aside>
-
-    <div class="flex-1 min-w-0 w-full max-w-440 mx-auto px-8 max-[700px]:px-3 pt-5 sm:pt-7.5 pb-16 sm:pb-25">
+  <div class="w-full max-w-440 mx-auto px-8 max-[700px]:px-3 pt-5 sm:pt-7.5 pb-16 sm:pb-25">
     <div class="flex items-center flex-wrap gap-2.5 mb-5.5">
-      <div v-if="apps.length" class="inline-flex gap-0.5 bg-surface2 rounded-lg p-0.5">
+      <div class="text-[0.95rem] font-bold tracking-tight pr-1 max-[700px]:hidden">Pouls</div>
+      <div class="inline-flex gap-0.5 bg-surface2 rounded-xl p-1">
+        <button v-for="n in NAV" :key="n.key"
+                class="flex items-center gap-2 text-[0.92rem] font-semibold px-4 py-2 rounded-lg cursor-pointer border-none"
+                :class="activePage === n.key ? 'bg-[rgba(125,125,125,0.18)] text-text' : 'bg-transparent text-muted'"
+                @click="activePage = n.key"><i :class="n.icon" class="text-[1rem]" /><span class="max-[480px]:hidden">{{ n.label }}</span></button>
+      </div>
+      <div v-if="apps.length" class="inline-flex gap-0.5 bg-surface2 rounded-xl p-1">
         <button v-for="m in [['all', 'All'], ['defi', 'DeFi'], ['assets', 'Assets']]" :key="m[0]"
-                class="text-[0.78rem] font-semibold px-3.5 py-1 rounded-md cursor-pointer border-none"
+                class="text-[0.92rem] font-semibold px-4 py-2 rounded-lg cursor-pointer border-none"
                 :class="viewMode === m[0] ? 'bg-[rgba(125,125,125,0.18)] text-text' : 'bg-transparent text-muted'"
                 @click="viewMode = m[0]">{{ m[1] }}</button>
       </div>
@@ -887,6 +1013,116 @@ function analyticsOf(app) {
         </div>
       </div>
 
+      <!-- Risk & drawdown -->
+      <section v-if="riskMetrics" class="bg-surface border border-border rounded-2xl overflow-hidden p-4.5 mb-4">
+        <div class="text-[0.8rem] font-semibold text-muted mb-1 uppercase tracking-[0.04em]">📉 Risk &amp; drawdown</div>
+        <p class="text-[0.74rem] text-faint mb-3 leading-relaxed">
+          Measured on your net-worth curve over the selected range ({{ chartRange }}). Drawdown is the drop from the peak; volatility and the return/risk ratio annualize daily swings.
+        </p>
+        <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
+          <div v-for="stat in [
+                 { label: 'From peak', val: (riskMetrics.curDD * 100).toFixed(1) + '%', cls: riskMetrics.curDD < 0 ? 'text-neg' : 'text-pos' },
+                 { label: 'Max drawdown', val: (riskMetrics.maxDD * 100).toFixed(1) + '%', cls: 'text-neg' },
+                 { label: 'Return (' + chartRange + ')', val: riskMetrics.ret != null ? ((riskMetrics.ret >= 0 ? '+' : '') + (riskMetrics.ret * 100).toFixed(1) + '%') : '—', cls: (riskMetrics.ret ?? 0) >= 0 ? 'text-pos' : 'text-neg' },
+                 { label: 'Volatility (ann.)', val: (riskMetrics.annVol * 100).toFixed(0) + '%', cls: 'text-text' },
+                 { label: 'Return / risk', val: riskMetrics.sharpe != null ? riskMetrics.sharpe.toFixed(2) : '—', cls: (riskMetrics.sharpe ?? 0) >= 1 ? 'text-pos' : (riskMetrics.sharpe ?? 0) >= 0 ? 'text-text' : 'text-neg' },
+               ]" :key="stat.label" class="bg-surface2 rounded-xl p-3">
+            <div class="text-faint text-[0.66rem] uppercase tracking-wider">{{ stat.label }}</div>
+            <div class="font-semibold tabular-nums mt-1 text-[1rem]" :class="stat.cls">{{ stat.val }}</div>
+          </div>
+        </div>
+
+        <div v-if="benchmark" class="mt-4 pt-4 border-t border-border">
+          <div class="text-[0.72rem] font-semibold text-faint mb-2 uppercase tracking-wider">vs. just holding ({{ chartRange }})</div>
+          <div class="flex flex-wrap gap-x-8 gap-y-2">
+            <div class="tabular-nums">
+              <span class="text-[0.78rem] text-muted">Portfolio </span>
+              <span class="text-[0.92rem] font-semibold" :class="benchmark.port >= 0 ? 'text-pos' : 'text-neg'">{{ benchmark.port >= 0 ? '+' : '' }}{{ (benchmark.port * 100).toFixed(1) }}%</span>
+            </div>
+            <div v-for="b in benchmark.rows" :key="b.id" class="tabular-nums">
+              <span class="text-[0.78rem] text-muted">{{ b.label }} </span>
+              <span class="text-[0.92rem]" :class="b.ret >= 0 ? 'text-pos' : 'text-neg'">{{ b.ret >= 0 ? '+' : '' }}{{ (b.ret * 100).toFixed(1) }}%</span>
+              <span class="text-[0.74rem] ml-1.5" :class="b.diff >= 0 ? 'text-pos' : 'text-neg'">({{ b.diff >= 0 ? '+' : '' }}{{ (b.diff * 100).toFixed(1) }}% vs you)</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Exposure: stablecoin split, by asset, by chain -->
+      <section v-if="assetExposure.rows.length" class="bg-surface border border-border rounded-2xl overflow-hidden p-4.5 mb-4">
+        <div class="flex items-baseline justify-between gap-3 mb-3 flex-wrap">
+          <div class="text-[0.8rem] font-semibold text-muted uppercase tracking-[0.04em]">🧩 Exposure</div>
+          <div class="text-[0.8rem] tabular-nums text-faint">
+            <span class="text-text font-semibold">{{ (assetExposure.stableShare * 100).toFixed(0) }}%</span> stablecoins
+            <span class="text-faint">· {{ usd(assetExposure.stableVal) }} dry powder</span>
+          </div>
+        </div>
+        <div class="flex h-2.5 rounded-full overflow-hidden mb-4 bg-surface2">
+          <div class="h-full bg-pos" :style="{ width: (assetExposure.stableShare * 100) + '%' }" :title="`Stablecoins ${(assetExposure.stableShare * 100).toFixed(0)}%`" />
+          <div class="h-full" style="background: var(--accent)" :style="{ width: ((1 - assetExposure.stableShare) * 100) + '%' }" :title="`Volatile ${((1 - assetExposure.stableShare) * 100).toFixed(0)}%`" />
+        </div>
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-x-8 gap-y-4">
+          <div>
+            <div class="text-[0.72rem] font-semibold text-faint mb-2 uppercase tracking-wider">By asset</div>
+            <div class="flex flex-col">
+              <div v-for="r in assetExposure.top" :key="r.symbol" class="flex items-center justify-between gap-3 py-1.5 border-t border-border first:border-t-0">
+                <span class="text-[0.86rem] text-text truncate">{{ r.symbol }}<span v-if="r.stable" class="text-[0.68rem] text-pos ml-1.5">stable</span></span>
+                <div class="text-right tabular-nums shrink-0">
+                  <span class="text-[0.86rem] text-text">{{ usd(r.value) }}</span>
+                  <span class="text-[0.72rem] text-faint ml-2">{{ (r.share * 100).toFixed(1) }}%</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div>
+            <div class="text-[0.72rem] font-semibold text-faint mb-2 uppercase tracking-wider">By chain</div>
+            <div class="flex flex-col">
+              <div v-for="c in chainExposure" :key="c.chain" class="flex items-center justify-between gap-3 py-1.5 border-t border-border first:border-t-0">
+                <span class="text-[0.86rem] text-text truncate">{{ c.chain }}</span>
+                <div class="text-right tabular-nums shrink-0">
+                  <span class="text-[0.86rem] text-text">{{ usd(c.value) }}</span>
+                  <span class="text-[0.72rem] text-faint ml-2">{{ (c.share * 100).toFixed(1) }}%</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Projected yield income -->
+      <section v-if="yieldProjection.annual > 0" class="bg-surface border border-border rounded-2xl overflow-hidden p-4.5 mb-4">
+        <div class="flex items-baseline justify-between gap-3 mb-3 flex-wrap">
+          <div class="text-[0.8rem] font-semibold text-muted uppercase tracking-[0.04em]">💰 Projected yield income</div>
+          <div v-if="yieldProjection.yearsToRecoup != null" class="text-[0.8rem] tabular-nums text-faint">
+            Recoups the <span class="text-neg font-semibold">{{ usd(yieldProjection.gap) }}</span> loss in
+            <span class="text-text font-semibold">~{{ yieldProjection.yearsToRecoup.toFixed(1) }} yrs</span>
+            <span class="text-faint"> · {{ (yieldProjection.coversPerYear * 100).toFixed(0) }}%/yr</span>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+          <div v-for="stat in [
+                 { label: 'Annual', val: usd(yieldProjection.annual) },
+                 { label: 'Monthly', val: usd(yieldProjection.monthly) },
+                 { label: 'Daily', val: usd(yieldProjection.daily) },
+                 { label: 'Yield on net worth', val: yieldProjection.onNetWorth != null ? (yieldProjection.onNetWorth * 100).toFixed(2) + '%' : '—' },
+               ]" :key="stat.label" class="bg-surface2 rounded-xl p-3">
+            <div class="text-faint text-[0.66rem] uppercase tracking-wider">{{ stat.label }}</div>
+            <div class="font-semibold tabular-nums mt-1 text-[1rem] text-pos">{{ stat.val }}</div>
+          </div>
+        </div>
+        <div class="text-[0.72rem] font-semibold text-faint mb-2 uppercase tracking-wider">Top earners</div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-x-8">
+          <div v-for="r in yieldProjection.rows" :key="r.key" class="flex items-center justify-between gap-3 py-1.5 border-t border-border">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="inline-block w-1.5 h-1.5 rounded-full shrink-0" :style="{ background: r.color }" />
+              <span class="text-[0.86rem] text-text truncate">{{ r.title }}</span>
+              <span class="text-[0.72rem] text-pos shrink-0">{{ (r.apy * 100).toFixed(1) }}%</span>
+            </div>
+            <span class="text-[0.86rem] text-pos tabular-nums shrink-0">{{ usd(r.income) }}/yr</span>
+          </div>
+        </div>
+      </section>
+
       <!-- Per-app PnL breakdown -->
       <section v-if="perfSummary.byApp.length" class="bg-surface border border-border rounded-2xl overflow-hidden p-4.5 mb-4">
         <div class="text-[0.8rem] font-semibold text-muted mb-3 uppercase tracking-[0.04em]">🗂️ By app</div>
@@ -1003,6 +1239,5 @@ function analyticsOf(app) {
           <div v-else class="text-muted text-[0.85rem] py-4">No losing positions.</div>
         </section>
     </template>
-  </div>
   </div>
 </template>
