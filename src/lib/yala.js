@@ -97,34 +97,22 @@ async function fetchTransferLogs(client, args, fromBlock, toBlock) {
   return out
 }
 
-// Build a price-lookup function from DefiLlama's daily YU price history.
-// Returns (timestampSeconds) -> price, picking the price at/just-before the
-// timestamp, and falling back to $1 (YU's mint peg) when unavailable.
-async function buildYuPriceAt() {
-  let points = []
+// DefiLlama's live price feed for YU went dark after the depeg, but its daily
+// price-history chart still serves the token. Return the most recent known YU
+// price from that chart, or 0 if the history is unavailable too.
+async function fetchLatestYuPrice() {
   try {
     const url = `https://coins.llama.fi/chart/ethereum:${YU_TOKEN}?period=1d&span=365`
     const data = await (await fetch(url)).json()
     const raw = data?.coins?.[`ethereum:${YU_TOKEN}`]?.prices
-    if (Array.isArray(raw)) {
-      points = raw
-        .map((p) => ({ timestamp: Number(p.timestamp), price: Number(p.price) }))
-        .filter((p) => Number.isFinite(p.timestamp) && Number.isFinite(p.price))
-        .sort((a, b) => a.timestamp - b.timestamp)
-    }
+    if (!Array.isArray(raw)) return 0
+    const points = raw
+      .map((p) => ({ timestamp: Number(p.timestamp), price: Number(p.price) }))
+      .filter((p) => Number.isFinite(p.timestamp) && Number.isFinite(p.price) && p.price > 0)
+      .sort((a, b) => a.timestamp - b.timestamp)
+    return points.length ? points[points.length - 1].price : 0
   } catch {
-    points = []
-  }
-  return (ts) => {
-    if (!points.length) return 1
-    // Find the last point at or before ts.
-    let chosen = null
-    for (const p of points) {
-      if (p.timestamp <= ts) chosen = p
-      else break
-    }
-    const price = (chosen || points[0]).price
-    return Number.isFinite(price) && price > 0 ? price : 1
+    return 0
   }
 }
 
@@ -191,7 +179,10 @@ export async function fetchYala(evmAddress) {
     `ethereum:${YU_TOKEN}`,
     `ethereum:${USDC_TOKEN}`,
   ])
-  const yuPrice = Number(prices[`ethereum:${YU_TOKEN}`]?.price) || 0
+  let yuPrice = Number(prices[`ethereum:${YU_TOKEN}`]?.price) || 0
+  // Live feed dropped YU after the depeg: fall back to the last price from
+  // DefiLlama's chart history, then to the $1 mint peg only as a last resort.
+  if (yuPrice <= 0) yuPrice = (await fetchLatestYuPrice()) || 1
   const usdcPrice = Number(prices[`ethereum:${USDC_TOKEN}`]?.price) || 1
 
   const positions = []
