@@ -234,7 +234,7 @@ function mapRow(key, p) {
     const investedToken = p.invested != null && p.netValue > 0 && assetAmount ? (p.invested * assetAmount) / p.netValue : null
     const tokenPrice = assetAmount ? p.netValue / assetAmount : 0
     return { title: p.name, subtitle: p.label, chainLabel: meta.chainLabel, chainColor: meta.chainColor, icon: initialsOf(p.name), assetSymbol: p.interestSymbol, assetSymbols: p.interestSymbol ? [p.interestSymbol] : [],
-      value: p.netValue, apy: p.apy, invested: p.invested, pnl: p.pnl, investedToken, investedSymbol: p.interestSymbol, tokenPrice,
+      value: p.netValue, amount: assetAmount, amountSymbol: p.interestSymbol, apy: p.apy, invested: p.invested, pnl: p.pnl, investedToken, investedSymbol: p.interestSymbol, tokenPrice,
       yieldUsd: p.interestUsd, yieldToken: p.interestToken, yieldSymbol: p.interestSymbol, link: linkFor(key, p) }
   }
   if (key === 'beefy') {

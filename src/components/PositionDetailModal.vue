@@ -23,6 +23,8 @@ const stats = computed(() => {
   const out = [{ label: 'Value', val: usd(r.value), bal: true }]
   if (r.amount != null && r.amountSymbol)
     out.push({ label: 'Amount', val: `${tokenAmt(r.amount, r.amount ? r.value / r.amount : 0)} ${r.amountSymbol}`, bal: true })
+  if (r.invested != null && r.amount)
+    out.push({ label: 'Avg buy', val: usd(r.invested / r.amount), sub: `now ${usd(r.value / r.amount)}`, bal: true })
   if (r.invested != null)
     out.push({ label: 'Invested', val: usd(r.invested), bal: true })
   if (r.pnl != null)
