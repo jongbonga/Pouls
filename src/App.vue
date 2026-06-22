@@ -19,6 +19,7 @@ import NetWorthChart from './components/NetWorthChart.vue'
 import AllocationDonut from './components/AllocationDonut.vue'
 import ThemeToggle from './components/ThemeToggle.vue'
 import HideBalanceToggle from './components/HideBalanceToggle.vue'
+import PositionDetailModal from './components/PositionDetailModal.vue'
 import CurrencySelect from './components/CurrencySelect.vue'
 
 import { usePortfolioStore } from './stores/portfolio.js'
@@ -764,6 +765,33 @@ const chartMarkers = computed(() =>
     : events.value.filter((e) => e.app === APP_META[activeTab.value]?.name),
 )
 
+// Clicking a position opens a detail modal (current snapshot + deposit history)
+// instead of navigating to the platform. The platform link moves into the modal.
+const selected = ref(null) // { position, app }
+const positionModalVisible = ref(false)
+function openPosition({ position, app }) {
+  selected.value = { position, app }
+  positionModalVisible.value = true
+}
+
+const normName = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '')
+// Match a deposit event to the selected position: same app, then by name
+// (exact or containment) or by overlapping asset symbols.
+function eventMatchesPosition(e, position, app) {
+  if (app?.name && e.app && e.app !== app.name) return false
+  const en = normName(e.name)
+  const pt = normName(position.title)
+  if (en && pt && (en === pt || en.includes(pt) || pt.includes(en))) return true
+  const ea = (e.assets || []).map((a) => String(a).toUpperCase())
+  const pa = (position.assetSymbols || []).map((a) => String(a).toUpperCase())
+  return !!(ea.length && pa.length && ea.some((a) => pa.includes(a)))
+}
+const selectedEvents = computed(() => {
+  if (!selected.value) return []
+  const { position, app } = selected.value
+  return events.value.filter((e) => eventMatchesPosition(e, position, app))
+})
+
 const chartSeries = computed(() => {
   // Dense daily curve from historical prices when available.
   if (historySeries.value.length >= 2) return historySeries.value
@@ -837,6 +865,13 @@ function analyticsOf(app) {
       </div>
     </Popover>
 
+    <PositionDetailModal
+      v-model:visible="positionModalVisible"
+      :position="selected?.position"
+      :app="selected?.app"
+      :events="selectedEvents"
+    />
+
     <template v-if="activePage === 'dashboard'">
     <div class="grid grid-cols-[1.5fr_1fr] max-[980px]:grid-cols-1 gap-4 mb-5.5">
       <section class="bg-surface border border-border rounded-2xl overflow-hidden px-4 sm:px-6 py-5 sm:py-5.5 flex flex-col">
@@ -885,7 +920,7 @@ function analyticsOf(app) {
         <TabPanel value="__all">
           <div class="flex items-start gap-4">
             <div v-for="(col, ci) in appColumns" :key="ci" class="flex-1 min-w-0 flex flex-col gap-4">
-              <AppSection v-for="app in col" :key="app.key" :app="app" />
+              <AppSection v-for="app in col" :key="app.key" :app="app" @select="openPosition" />
             </div>
           </div>
         </TabPanel>
@@ -903,7 +938,7 @@ function analyticsOf(app) {
               <div class="font-semibold tabular-nums mt-1 text-[0.95rem]" :class="[stat.cls || 'text-text', stat.bal && 'balance']">{{ stat.val }}</div>
             </div>
           </div>
-          <AppSection :app="app" />
+          <AppSection :app="app" @select="openPosition" />
         </TabPanel>
       </TabPanels>
     </Tabs>

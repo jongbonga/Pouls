@@ -6,6 +6,7 @@ import { usd, pct, token, tokenAmt, chainLogo, assetLogo, isStable } from '../li
 defineProps({
   app: { type: Object, required: true },
 })
+const emit = defineEmits(['select'])
 
 const logoBroken = ref(false)
 const collapsed = ref(false)
@@ -63,10 +64,12 @@ const panelPt = computed(() => ({
     </template>
 
     <div>
-      <component :is="r.link ? 'a' : 'div'" v-for="(r, i) in app.positions" :key="i"
-                 :href="r.link || undefined" :target="r.link ? '_blank' : undefined" :rel="r.link ? 'noopener noreferrer' : undefined"
-                 class="flex items-start gap-3 px-4.5 py-3 border-t border-border first:border-t-0 transition-colors hover:bg-surface2 no-underline text-text"
-                 :class="r.link ? 'cursor-pointer group' : ''">
+      <div v-for="(r, i) in app.positions" :key="i"
+           role="button" tabindex="0"
+           @click="emit('select', { position: r, app })"
+           @keydown.enter.prevent="emit('select', { position: r, app })"
+           @keydown.space.prevent="emit('select', { position: r, app })"
+           class="flex items-start gap-3 px-4.5 py-3 border-t border-border first:border-t-0 transition-colors hover:bg-surface2 no-underline text-text cursor-pointer group">
         <div v-if="r.assetSymbols && r.assetSymbols.length >= 2" class="flex-none flex flex-col -space-y-2 mt-px">
           <img v-for="(s, j) in r.assetSymbols.slice(0, 2)" :key="j" :src="assetLogo(s)" :alt="s" @error="onIconErr($event, r)"
                class="w-5 h-5 rounded-full object-cover bg-surface2 border-2 border-surface" />
@@ -76,7 +79,7 @@ const panelPt = computed(() => ({
         <div v-else class="w-6.5 h-6.5 rounded-full flex-none grid place-items-center text-[0.66rem] font-bold bg-surface2 border border-border mt-px">{{ r.icon }}</div>
 
         <div class="flex-1 min-w-0">
-          <div class="text-[0.9rem] font-medium truncate flex items-center gap-1.5">{{ r.title }}<i v-if="r.link" class="pi pi-external-link text-[0.6rem] text-faint opacity-0 group-hover:opacity-100 transition-opacity" /></div>
+          <div class="text-[0.9rem] font-medium truncate flex items-center gap-1.5">{{ r.title }}<i class="pi pi-angle-right text-[0.7rem] text-faint opacity-0 group-hover:opacity-100 transition-opacity" /></div>
           <div class="text-muted text-[0.76rem] mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
             <span v-if="r.subtitle">{{ r.subtitle }}</span>
             <span v-if="r.apy" class="text-pos tabular-nums">{{ r.subtitle ? '· ' : '' }}{{ pct(r.apy) }} APY</span>
@@ -117,7 +120,7 @@ const panelPt = computed(() => ({
             <div v-if="r.amount" class="text-muted text-[0.74rem] mt-px tabular-nums balance">{{ tokenAmt(r.amount, r.value / r.amount) }} {{ r.amountSymbol }}</div>
           </template>
         </div>
-      </component>
+      </div>
     </div>
   </Panel>
 </template>
