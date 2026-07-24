@@ -52,6 +52,7 @@ const assetPricesLoading = new Set()
 const assetPrices = ref({}) // CoinGecko id → daily price series (for range PnL)
 const fearGreed = ref(null) // market-wide Fear & Greed index (Alternative.me)
 const chartRange = ref('1W') // selected graph range, drives range-based PnL
+const chartStablesOnly = ref(false) // chart filter: stablecoin value only
 const RANGE_DAYS = { '1D': 1, '1W': 7, '1M': 30, '3M': 90, '6M': 180, '1Y': 365 }
 const assetRangePct = (symbol) => {
   const id = assetId(symbol)
@@ -186,7 +187,8 @@ async function load() {
 // Pure computed over cached prices — recomputes on tab/data change, no fetch.
 const historySeries = computed(() => {
   const scope = activeTab.value === '__all' ? null : activeTab.value
-  return computeSeries(buildExposures(scope), assetPrices.value)
+  const exp = buildExposures(scope)
+  return computeSeries(chartStablesOnly.value ? { stable: exp.stable || 0 } : exp, assetPrices.value)
 })
 
 // Current USD exposure per priced asset (CoinGecko id / 'stable' / 'flat').
@@ -759,11 +761,19 @@ const nwParts = computed(() => usdParts(netWorth.value))
 // historical value (the BNB-driven swings); other protocols' current value is
 // held constant behind it as a baseline, then real local snapshots and the
 // current value are layered on. Always yields a renderable (>=2 point) line.
-const chartMarkers = computed(() =>
-  activeTab.value === '__all'
+// A deposit counts as stable when its token is a stablecoin, or every asset
+// in the position is (a USDC/BNB LP is not a stablecoin position).
+const isStableEvent = (e) => {
+  const assets = (e.assets || []).filter(Boolean)
+  if (assets.length) return assets.every((a) => assetId(a) === 'stable')
+  return assetId(e.token) === 'stable'
+}
+const chartMarkers = computed(() => {
+  const list = activeTab.value === '__all'
     ? events.value
-    : events.value.filter((e) => e.app === APP_META[activeTab.value]?.name),
-)
+    : events.value.filter((e) => e.app === APP_META[activeTab.value]?.name)
+  return chartStablesOnly.value ? list.filter(isStableEvent) : list
+})
 
 // Clicking a position opens a detail modal (current snapshot + deposit history)
 // instead of navigating to the platform. The platform link moves into the modal.
@@ -795,6 +805,7 @@ const selectedEvents = computed(() => {
 const chartSeries = computed(() => {
   // Dense daily curve from historical prices when available.
   if (historySeries.value.length >= 2) return historySeries.value
+  if (chartStablesOnly.value) return [] // the fallbacks below are whole-portfolio
   if (activeTab.value !== '__all') return [] // scoped tab with no price history
   // Fallback: Beefy databarn history + others held constant + local snapshots.
   const bh = beefyHistory.value
@@ -889,7 +900,8 @@ function analyticsOf(app) {
           <span v-else class="text-faint">· {{ activeApp.scope }}</span>
         </div>
         <div class="mt-4.5 flex-1 min-h-0 flex">
-          <NetWorthChart :series="chartSeries" :markers="chartMarkers" :height="140" class="flex-1" @update:range="chartRange = $event" />
+          <NetWorthChart :series="chartSeries" :markers="chartMarkers" :height="140" class="flex-1"
+                         v-model:stables-only="chartStablesOnly" @update:range="chartRange = $event" />
         </div>
       </section>
 

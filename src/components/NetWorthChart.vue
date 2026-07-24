@@ -9,8 +9,9 @@ const props = defineProps({
   series: { type: Array, default: () => [] },   // [{ t, total }]
   markers: { type: Array, default: () => [] },  // enriched investment events
   height: { type: Number, default: 170 },
+  stablesOnly: { type: Boolean, default: false }, // filter: stablecoin value only
 })
-const emit = defineEmits(['update:range'])
+const emit = defineEmits(['update:range', 'update:stablesOnly'])
 
 const { isDark } = useTheme()
 const el = ref(null)
@@ -205,11 +206,17 @@ onBeforeUnmount(() => { ro?.disconnect(); chart?.remove() })
       <span class="text-faint text-[0.68rem] tabular-nums">
         avg <span class="text-muted balance">{{ usdCompact(avg) }}</span>
       </span>
-      <div class="inline-flex gap-0.5 bg-surface2 rounded-lg p-0.5">
-        <button v-for="r in RANGES" :key="r.key"
-                class="border-none cursor-pointer text-[0.72rem] font-semibold px-2.25 py-0.75 rounded-md"
-                :class="range === r.key ? 'bg-[rgba(125,125,125,0.18)] text-text' : 'bg-transparent text-muted'"
-                @click="setRange(r.key)">{{ r.key }}</button>
+      <div class="flex items-center gap-1.5">
+        <button class="border-none cursor-pointer text-[0.72rem] font-semibold px-2.25 py-1 rounded-lg"
+                :class="stablesOnly ? 'bg-[rgba(52,210,127,0.16)] text-pos' : 'bg-surface2 text-muted'"
+                title="Show stablecoin value only"
+                @click="emit('update:stablesOnly', !stablesOnly)">Stables</button>
+        <div class="inline-flex gap-0.5 bg-surface2 rounded-lg p-0.5">
+          <button v-for="r in RANGES" :key="r.key"
+                  class="border-none cursor-pointer text-[0.72rem] font-semibold px-2.25 py-0.75 rounded-md"
+                  :class="range === r.key ? 'bg-[rgba(125,125,125,0.18)] text-text' : 'bg-transparent text-muted'"
+                  @click="setRange(r.key)">{{ r.key }}</button>
+        </div>
       </div>
     </div>
 

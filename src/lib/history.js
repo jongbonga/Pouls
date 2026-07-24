@@ -80,11 +80,13 @@ function priceAt(series, t) {
 export function computeSeries(exposures, priceMap) {
   const ids = Object.keys(exposures).filter((k) => k !== 'stable' && k !== 'flat')
   const flat = (exposures.stable || 0) + (exposures.flat || 0)
-  if (!ids.length) return []
+  if (!ids.length && !flat) return []
 
-  // Day grid = timestamps of the longest available series.
+  // Day grid = timestamps of the longest available series. An all-stable/flat
+  // exposure has no priced assets, so borrow any fetched series (benchmarks
+  // are always fetched) as the calendar and draw it held constant.
   let grid = []
-  for (const id of ids) {
+  for (const id of ids.length ? ids : Object.keys(priceMap)) {
     const s = priceMap[id]
     if (s && s.length > grid.length) grid = s.map((p) => p.t)
   }
